@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shared-lock"
+version = "0.1.0"
+description = "Shared resource leases for booking APIs"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.95,<1",
+    "uvicorn>=0.21,<1",
+    "redis>=4.5,<6",
+    "psycopg[binary,pool]>=3.1,<4",
+]
+
+[tool.setuptools.packages.find]
+include = ["shared_lock*"]
