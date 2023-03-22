@@ -14,3 +14,9 @@ uvicorn shared_lock.main:app --reload
 ```
 
 Interactive API documentation is available at <http://localhost:8000/docs>.
+
+## Redis leases
+
+Redis reserves each resource with `SET NX EX`, so acquisition and TTL assignment
+happen together. Each lease has a unique token. A Lua script compares that token
+before deleting a key, preventing an old holder from releasing a newer lease.
