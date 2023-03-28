@@ -6,14 +6,46 @@ multiple API instances. Resources use application-defined keys such as
 
 ## Development
 
+Run the service and its databases together:
+
 ```sh
+docker compose up --build
+```
+
+The API is available at <http://localhost:8000>, with interactive documentation
+at <http://localhost:8000/docs>. PostgreSQL's table is initialized when its data
+volume is first created.
+
+To run Python locally with the databases in containers:
+
+```sh
+docker compose up -d redis postgres
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -e .
+python -m pip install -r requirements.txt
 uvicorn shared_lock.main:app --reload
 ```
 
-Interactive API documentation is available at <http://localhost:8000/docs>.
+For an existing PostgreSQL installation, initialize the table with:
+
+```sh
+psql "$DATABASE_URL" -f sql/001_create_locks.sql
+```
+
+## Configuration
+
+Set environment variables before starting Python. `.env.example` lists the local
+defaults; Docker Compose also reads a root `.env` file for its substitutions.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REDIS_URL` | `redis://localhost:6379/0` | Shared Redis server |
+| `DATABASE_URL` | `postgresql://locks:locks@localhost:5432/locks` | Shared PostgreSQL database |
+| `LOCK_NAMESPACE` | `booking` | Isolate resources belonging to different applications |
+| `LOCK_TTL_SECONDS` | `30` | Default lease duration |
+| `POSTGRES_POOL_SIZE` | `5` | Maximum database connections per API worker |
+
+For example, `export LOCK_TTL_SECONDS=120` changes the default hold to two minutes.
 
 ## Redis leases
 
@@ -60,3 +92,37 @@ Acquisition returns `201`, contention returns `409`, and release returns `204`.
 A missing lease or mismatched release token returns `409`. Storage failures return
 `503`; a lookup can still succeed through PostgreSQL when Redis is unavailable.
 Lookups return `locked`, `expires_at`, and `source`, without exposing the token.
+
+## Coordination
+
+Every acquisition first reserves a Redis key, then attempts the PostgreSQL
+conditional upsert. Both must succeed before returning a token. If PostgreSQL
+rejects the lease or fails, the service tries to remove its Redis reservation.
+PostgreSQL arbitrates ownership even when Redis loses a key or restarts.
+
+Lookups return immediately on a Redis hit. A miss, expired key, or Redis error
+falls back to PostgreSQL's `expires_at` check. Redis TTL starts slightly before
+the PostgreSQL lease, so a lookup can fall back during that small expiry gap.
+
+Release deletes only the matching PostgreSQL token, removes only the matching
+Redis token, and commits the database transaction. Redis errors roll back the
+database deletion, allowing a retry. Expired rows are available for acquisition;
+rows for resources that are never reused can be removed periodically with
+`DELETE FROM shared_locks WHERE expires_at <= clock_timestamp()`.
+
+API workers keep no local ownership state. All instances coordinating the same
+resources must share the Redis server, database, and namespace. For example:
+
+```sh
+uvicorn shared_lock.main:app --host 0.0.0.0 --workers 4
+```
+
+Lock status is advisory: another caller can acquire a resource immediately after
+an unlocked lookup. A crash or uncertain storage write can leave a temporary
+reservation until expiry. Acquisition and release require both stores to be
+reachable. Keep ownership tokens private, and use a transaction or uniqueness
+constraint when finalizing an actual booking: expiry does not stop a paused
+holder from resuming work.
+
+The lease primitives follow Redis's [token-based locking pattern](https://redis.io/docs/latest/develop/use/patterns/distributed-locks/)
+and PostgreSQL's [conditional upsert semantics](https://www.postgresql.org/docs/15/sql-insert.html).

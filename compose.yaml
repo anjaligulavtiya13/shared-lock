@@ -1,0 +1,46 @@
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://locks:locks@postgres:5432/locks
+      LOCK_NAMESPACE: ${LOCK_NAMESPACE:-booking}
+      LOCK_TTL_SECONDS: ${LOCK_TTL_SECONDS:-30}
+      POSTGRES_POOL_SIZE: ${POSTGRES_POOL_SIZE:-5}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: locks
+      POSTGRES_USER: locks
+      POSTGRES_PASSWORD: locks
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/001_create_locks.sql:/docker-entrypoint-initdb.d/001_create_locks.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U locks -d locks"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:

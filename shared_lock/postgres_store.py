@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from psycopg import Connection
 from psycopg_pool import ConnectionPool
 
 
@@ -36,7 +37,7 @@ class PostgresStore:
             ).fetchone()
         return row[0] if row else None
 
-    def delete(self, connection, resource: str, token: str) -> bool:
+    def delete(self, connection: Connection, resource: str, token: str) -> bool:
         row = connection.execute(
             """
             DELETE FROM shared_locks

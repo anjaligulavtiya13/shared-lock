@@ -33,8 +33,8 @@ class LockService:
         try:
             expires_at = self.postgres.acquire(resource, token, ttl)
         except Exception:
-            # A failed/uncertain database write must not leave a Redis reservation
-            # indefinitely; the PostgreSQL lease still guards against duplicates.
+            # Drop only our reservation after a failed/uncertain database write.
+            # Any committed PostgreSQL lease still guards against duplicates.
             self._discard_reservation(resource, token)
             raise
 
