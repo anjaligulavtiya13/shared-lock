@@ -67,8 +67,8 @@ class LockService:
     def release(self, resource: str, token: str) -> None:
         # Keep the row locked until Redis cleanup finishes. If Redis fails, the
         # database deletion rolls back and the caller can retry with its token.
-        with self.postgres.pool.connection() as connection:
-            if not self.postgres.delete(connection, resource, token):
+        with self.postgres.sessions.begin() as session:
+            if not self.postgres.delete(session, resource, token):
                 raise LockNotOwned
             self.redis.release(resource, token)
 

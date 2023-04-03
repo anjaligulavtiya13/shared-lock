@@ -1,14 +1,16 @@
 import logging
 from contextlib import asynccontextmanager
 
-import psycopg
 from fastapi import FastAPI, HTTPException, Path, Request, Response
 from fastapi.responses import JSONResponse
-from psycopg_pool import ConnectionPool
 from redis import Redis
 from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from shared_lock.config import Settings
+from shared_lock.database import create_database_engine, create_session_factory
+from shared_lock.entities import ResourceLock
 from shared_lock.models import AcquireRequest, Lease, LockStatus, ReleaseRequest
 from shared_lock.postgres_store import PostgresStore
 from shared_lock.redis_store import RedisStore
@@ -26,27 +28,20 @@ async def lifespan(app: FastAPI):
         socket_connect_timeout=2,
         socket_timeout=2,
     )
-    pool = ConnectionPool(
-        settings.database_url,
-        min_size=1,
-        max_size=settings.postgres_pool_size,
-        timeout=3,
-        open=False,
-        kwargs={"connect_timeout": 3, "options": "-c statement_timeout=3000"},
-    )
+    engine = create_database_engine(settings)
+    sessions = create_session_factory(engine)
     try:
-        pool.open(wait=True, timeout=5)
         redis.ping()
-        with pool.connection() as connection:
-            connection.execute("SELECT resource FROM shared_locks LIMIT 0")
+        with engine.connect() as connection:
+            connection.execute(select(ResourceLock.resource).limit(0))
         app.state.locks = LockService(
             RedisStore(redis, settings.namespace),
-            PostgresStore(pool, settings.namespace),
+            PostgresStore(sessions, settings.namespace),
             settings.lock_ttl_seconds,
         )
         yield
     finally:
-        pool.close()
+        engine.dispose()
         redis.close()
 
 
@@ -59,7 +54,7 @@ async def storage_unavailable(request: Request, exc: Exception) -> JSONResponse:
 
 
 app.add_exception_handler(RedisError, storage_unavailable)
-app.add_exception_handler(psycopg.Error, storage_unavailable)
+app.add_exception_handler(SQLAlchemyError, storage_unavailable)
 
 
 @app.get("/health")

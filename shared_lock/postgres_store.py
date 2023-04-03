@@ -1,49 +1,55 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+from uuid import UUID
 
-from psycopg import Connection
-from psycopg_pool import ConnectionPool
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, sessionmaker
+
+from shared_lock.entities import ResourceLock
 
 
 class PostgresStore:
-    def __init__(self, pool: ConnectionPool, namespace: str):
-        self.pool = pool
+    def __init__(self, sessions: sessionmaker[Session], namespace: str):
+        self.sessions = sessions
         self.namespace = namespace
 
     def acquire(self, resource: str, token: str, ttl_seconds: int) -> datetime | None:
-        with self.pool.connection() as connection:
-            row = connection.execute(
-                """
-                INSERT INTO shared_locks (namespace, resource, token, expires_at)
-                VALUES (%s, %s, %s, clock_timestamp() + %s * INTERVAL '1 second')
-                ON CONFLICT (namespace, resource) DO UPDATE
-                SET token = EXCLUDED.token,
-                    expires_at = clock_timestamp() + %s * INTERVAL '1 second'
-                WHERE shared_locks.expires_at <= clock_timestamp()
-                RETURNING expires_at
-                """,
-                (self.namespace, resource, token, ttl_seconds, ttl_seconds),
-            ).fetchone()
-        return row[0] if row else None
+        duration = timedelta(seconds=ttl_seconds)
+        statement = insert(ResourceLock).values(
+            namespace=self.namespace,
+            resource=resource,
+            token=UUID(token),
+            expires_at=func.clock_timestamp() + duration,
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[ResourceLock.namespace, ResourceLock.resource],
+            set_={
+                "token": statement.excluded.token,
+                "expires_at": func.clock_timestamp() + duration,
+            },
+            where=ResourceLock.expires_at <= func.clock_timestamp(),
+        ).returning(ResourceLock.expires_at)
+        with self.sessions.begin() as session:
+            expires_at = session.execute(statement).scalar_one_or_none()
+        return expires_at
 
     def lookup(self, resource: str) -> datetime | None:
-        with self.pool.connection() as connection:
-            row = connection.execute(
-                """
-                SELECT expires_at FROM shared_locks
-                WHERE namespace = %s AND resource = %s
-                    AND expires_at > clock_timestamp()
-                """,
-                (self.namespace, resource),
-            ).fetchone()
-        return row[0] if row else None
+        statement = select(ResourceLock.expires_at).where(
+            ResourceLock.namespace == self.namespace,
+            ResourceLock.resource == resource,
+            ResourceLock.expires_at > func.clock_timestamp(),
+        )
+        with self.sessions() as session:
+            return session.execute(statement).scalar_one_or_none()
 
-    def delete(self, connection: Connection, resource: str, token: str) -> bool:
-        row = connection.execute(
-            """
-            DELETE FROM shared_locks
-            WHERE namespace = %s AND resource = %s AND token = %s
-            RETURNING resource
-            """,
-            (self.namespace, resource, token),
-        ).fetchone()
-        return row is not None
+    def delete(self, session: Session, resource: str, token: str) -> bool:
+        statement = (
+            delete(ResourceLock)
+            .where(
+                ResourceLock.namespace == self.namespace,
+                ResourceLock.resource == resource,
+                ResourceLock.token == UUID(token),
+            )
+            .returning(ResourceLock.resource)
+        )
+        return session.execute(statement).scalar_one_or_none() is not None
