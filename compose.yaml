@@ -12,6 +12,15 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql://locks:locks@postgres:5432/locks
+    depends_on:
       postgres:
         condition: service_healthy
 
@@ -35,7 +44,6 @@ services:
       POSTGRES_PASSWORD: locks
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./sql/001_create_locks.sql:/docker-entrypoint-initdb.d/001_create_locks.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U locks -d locks"]
       interval: 5s

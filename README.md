@@ -13,8 +13,8 @@ docker compose up --build
 ```
 
 The API is available at <http://localhost:8000>, with interactive documentation
-at <http://localhost:8000/docs>. PostgreSQL's table is initialized when its data
-volume is first created.
+at <http://localhost:8000/docs>. The migration job applies the database schema
+before the API starts.
 
 To run Python locally with the databases in containers:
 
@@ -23,13 +23,14 @@ docker compose up -d redis postgres
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
+alembic upgrade head
 uvicorn shared_lock.main:app --reload
 ```
 
-For an existing PostgreSQL installation, initialize the table with:
+For an existing PostgreSQL installation, set `DATABASE_URL` and apply migrations:
 
 ```sh
-psql "$DATABASE_URL" -f sql/001_create_locks.sql
+alembic upgrade head
 ```
 
 ## Configuration
@@ -55,7 +56,7 @@ before deleting a key, preventing an old holder from releasing a newer lease.
 
 ## PostgreSQL leases
 
-Apply `sql/001_create_locks.sql` once before starting the service. The primary key
+Run `alembic upgrade head` before starting the service. The primary key
 allows one lease per resource within a namespace. Acquisition uses a conditional
 upsert, replacing an existing holder only when its `expires_at` is past the
 database's current time. Expired rows can be reused without a cleanup worker.
