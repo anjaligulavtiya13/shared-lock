@@ -48,6 +48,20 @@ defaults; Docker Compose also reads a root `.env` file for its substitutions.
 
 For example, `export LOCK_TTL_SECONDS=120` changes the default hold to two minutes.
 
+## Migrations
+
+`python -m shared_lock migrate` is equivalent to `alembic upgrade head`.
+Generate a new revision after changing the SQLAlchemy entities:
+
+```sh
+alembic revision --autogenerate -m "describe schema change"
+alembic upgrade head
+```
+
+Review generated migrations before applying them. For an existing database created
+with the earlier SQL initializer, confirm it matches revision `0001`, then run
+`alembic stamp 0001` once to adopt it without recreating the table.
+
 ## Redis leases
 
 Redis reserves each resource with `SET NX EX`, so acquisition and TTL assignment
