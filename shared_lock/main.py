@@ -25,8 +25,8 @@ async def lifespan(app: FastAPI):
     redis = Redis.from_url(
         settings.redis_url,
         decode_responses=True,
-        socket_connect_timeout=2,
-        socket_timeout=2,
+        socket_connect_timeout=settings.redis_timeout_seconds,
+        socket_timeout=settings.redis_timeout_seconds,
     )
     engine = create_database_engine(settings)
     sessions = create_session_factory(engine)
