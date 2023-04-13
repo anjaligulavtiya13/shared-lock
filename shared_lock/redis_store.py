@@ -30,6 +30,9 @@ class RedisStore:
     def key(self, resource: str) -> str:
         return self.prefix + resource
 
+    def ping(self) -> bool:
+        return bool(self.client.ping())
+
     def reserve(self, resource: str, token: str, ttl_seconds: int) -> bool:
         return bool(self.client.set(self.key(resource), token, nx=True, ex=ttl_seconds))
 

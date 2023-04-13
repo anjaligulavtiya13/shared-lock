@@ -2,6 +2,7 @@ import logging
 from uuid import uuid4
 
 from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
 from shared_lock.models import Lease, LockStatus
 from shared_lock.postgres_store import PostgresStore
@@ -23,6 +24,16 @@ class LockService:
         self.redis = redis
         self.postgres = postgres
         self.default_ttl = default_ttl
+
+    def readiness(self) -> dict[str, bool]:
+        checks = {}
+        for name, store in (("redis", self.redis), ("postgres", self.postgres)):
+            try:
+                checks[name] = store.ping()
+            except (RedisError, SQLAlchemyError):
+                logger.warning("Dependency unavailable: %s", name, exc_info=True)
+                checks[name] = False
+        return checks
 
     def acquire(self, resource: str, ttl_seconds: int | None = None) -> Lease:
         ttl = self.default_ttl if ttl_seconds is None else ttl_seconds

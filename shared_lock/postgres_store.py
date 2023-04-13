@@ -13,6 +13,11 @@ class PostgresStore:
         self.sessions = sessions
         self.namespace = namespace
 
+    def ping(self) -> bool:
+        with self.sessions() as session:
+            session.execute(select(ResourceLock.resource).limit(0))
+        return True
+
     def acquire(self, resource: str, token: str, ttl_seconds: int) -> datetime | None:
         duration = timedelta(seconds=ttl_seconds)
         statement = insert(ResourceLock).values(
