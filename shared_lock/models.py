@@ -25,3 +25,8 @@ class LockStatus(BaseModel):
     locked: bool
     expires_at: datetime | None = None
     source: Literal["redis", "postgres"] | None = None
+
+
+class ReadinessStatus(BaseModel):
+    ready: bool
+    dependencies: dict[str, bool]

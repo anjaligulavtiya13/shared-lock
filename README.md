@@ -83,6 +83,7 @@ database's current time. Expired rows can be reused without a cleanup worker.
 | GET | `/locks/{resource}` | Check Redis first, then PostgreSQL on a miss or Redis error |
 | DELETE | `/locks/{resource}` | Release a lease using its ownership token |
 | GET | `/health` | Process liveness |
+| GET | `/ready` | Redis and PostgreSQL readiness; returns `503` if either is unavailable |
 
 Acquire a seat for 60 seconds:
 

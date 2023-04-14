@@ -11,7 +11,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from shared_lock.config import Settings
 from shared_lock.database import create_database_engine, create_session_factory
 from shared_lock.entities import ResourceLock
-from shared_lock.models import AcquireRequest, Lease, LockStatus, ReleaseRequest
+from shared_lock.models import (
+    AcquireRequest,
+    Lease,
+    LockStatus,
+    ReadinessStatus,
+    ReleaseRequest,
+)
 from shared_lock.postgres_store import PostgresStore
 from shared_lock.redis_store import RedisStore
 from shared_lock.service import LockBusy, LockNotOwned, LockService
@@ -60,6 +66,16 @@ app.add_exception_handler(SQLAlchemyError, storage_unavailable)
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/ready", response_model=ReadinessStatus, responses={503: {"model": ReadinessStatus}})
+def readiness(request: Request) -> JSONResponse:
+    checks = request.app.state.locks.readiness()
+    ready = all(checks.values())
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content={"ready": ready, "dependencies": checks},
+    )
 
 
 @app.post("/locks", response_model=Lease, status_code=201)
