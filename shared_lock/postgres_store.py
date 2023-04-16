@@ -58,3 +58,32 @@ class PostgresStore:
             .returning(ResourceLock.resource)
         )
         return session.execute(statement).scalar_one_or_none() is not None
+
+    def cleanup_expired(self, batch_size: int = 1000) -> int:
+        """Remove one bounded batch without waiting on rows in active transactions."""
+        if not 1 <= batch_size <= 10000:
+            raise ValueError("Batch size must be between 1 and 10000")
+        candidates = (
+            select(ResourceLock.resource)
+            .where(
+                ResourceLock.namespace == self.namespace,
+                ResourceLock.expires_at <= func.clock_timestamp(),
+            )
+            .order_by(ResourceLock.expires_at)
+            .limit(batch_size)
+            .with_for_update(skip_locked=True)
+        )
+        with self.sessions.begin() as session:
+            resources = session.execute(candidates).scalars().all()
+            if not resources:
+                return 0
+            statement = (
+                delete(ResourceLock)
+                .where(
+                    ResourceLock.namespace == self.namespace,
+                    ResourceLock.resource.in_(resources),
+                    ResourceLock.expires_at <= func.clock_timestamp(),
+                )
+                .returning(ResourceLock.resource)
+            )
+            return len(session.execute(statement).scalars().all())
