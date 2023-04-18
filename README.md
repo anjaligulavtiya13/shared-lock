@@ -62,6 +62,15 @@ Review generated migrations before applying them. For an existing database creat
 with the earlier SQL initializer, confirm it matches revision `0001`, then run
 `alembic stamp 0001` once to adopt it without recreating the table.
 
+To remove one batch of expired rows from the configured namespace:
+
+```sh
+python -m shared_lock cleanup --batch-size 1000
+```
+
+Cleanup skips rows involved in another transaction and never deletes Redis keys.
+It is optional: acquisition can reuse expired rows without running cleanup.
+
 ## Redis leases
 
 Redis reserves each resource with `SET NX EX`, so acquisition and TTL assignment
