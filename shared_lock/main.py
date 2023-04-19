@@ -13,6 +13,7 @@ from shared_lock.database import create_database_engine, create_session_factory
 from shared_lock.entities import ResourceLock
 from shared_lock.models import (
     AcquireRequest,
+    ErrorResponse,
     Lease,
     LockStatus,
     ReadinessStatus,
@@ -78,27 +79,49 @@ def readiness(request: Request) -> JSONResponse:
     )
 
 
-@app.post("/locks", response_model=Lease, status_code=201)
+@app.post(
+    "/locks",
+    response_model=Lease,
+    status_code=201,
+    responses={
+        409: {"model": ErrorResponse, "description": "Resource is already locked"},
+        503: {"model": ErrorResponse, "description": "Lock storage is unavailable"},
+    },
+)
 def acquire_lock(body: AcquireRequest, request: Request) -> Lease:
+    """Acquire an expiring lease and return its private ownership token."""
     try:
         return request.app.state.locks.acquire(body.resource, body.ttl_seconds)
     except LockBusy:
         raise HTTPException(status_code=409, detail="Resource is already locked") from None
 
 
-@app.get("/locks/{resource:path}", response_model=LockStatus)
+@app.get(
+    "/locks/{resource:path}",
+    response_model=LockStatus,
+    responses={503: {"model": ErrorResponse}},
+)
 def lookup_lock(
     request: Request, resource: str = Path(..., min_length=1, max_length=512)
 ) -> LockStatus:
+    """Read Redis first, falling back to PostgreSQL without exposing ownership."""
     return request.app.state.locks.lookup(resource)
 
 
-@app.delete("/locks/{resource:path}", status_code=204)
+@app.delete(
+    "/locks/{resource:path}",
+    status_code=204,
+    responses={
+        409: {"model": ErrorResponse, "description": "Lease is absent or token does not match"},
+        503: {"model": ErrorResponse, "description": "Lock storage is unavailable"},
+    },
+)
 def release_lock(
     body: ReleaseRequest,
     request: Request,
     resource: str = Path(..., min_length=1, max_length=512),
 ) -> Response:
+    """Release only the lease owned by the supplied token."""
     try:
         request.app.state.locks.release(resource, str(body.token))
     except LockNotOwned:

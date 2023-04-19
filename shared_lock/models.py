@@ -30,3 +30,7 @@ class LockStatus(BaseModel):
 class ReadinessStatus(BaseModel):
     ready: bool
     dependencies: dict[str, bool]
+
+
+class ErrorResponse(BaseModel):
+    detail: str
