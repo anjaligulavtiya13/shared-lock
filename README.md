@@ -71,6 +71,19 @@ python -m shared_lock cleanup --batch-size 1000
 Cleanup skips rows involved in another transaction and never deletes Redis keys.
 It is optional: acquisition can reuse expired rows without running cleanup.
 
+## Booking example
+
+With the API running, try a hold that is released when its context exits:
+
+```sh
+python -m examples.booking show:42:seat:A1 --ttl 30 --work-seconds 2
+```
+
+The example client uses the standard library and exposes `acquire`, `lookup`,
+`release`, and `hold`. Replace the example's pause with your booking transaction.
+If the operation raises an exception, cleanup is attempted without masking that
+exception. The context never renews a lease automatically.
+
 ## Redis leases
 
 Redis reserves each resource with `SET NX EX`, so acquisition and TTL assignment
