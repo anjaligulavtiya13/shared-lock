@@ -20,6 +20,7 @@ def create_database_engine(settings: Settings) -> Engine:
         max_overflow=0,
         pool_timeout=settings.postgres_pool_timeout_seconds,
         pool_pre_ping=True,
+        hide_parameters=True,
         connect_args={
             "connect_timeout": settings.postgres_connect_timeout_seconds,
             "options": f"-c statement_timeout={settings.postgres_statement_timeout_ms}",

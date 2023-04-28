@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from shared_lock.config import Settings
 from shared_lock.database import create_database_engine, create_session_factory
 from shared_lock.entities import ResourceLock
-from shared_lock.middleware import NoStoreMiddleware
+from shared_lock.middleware import NoStoreMiddleware, RequestIdMiddleware
 from shared_lock.models import (
     AcquireRequest,
     ErrorResponse,
@@ -55,10 +55,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Shared Lock", version="0.1.0", lifespan=lifespan)
 app.add_middleware(NoStoreMiddleware)
+app.add_middleware(RequestIdMiddleware)
 
 
 async def storage_unavailable(request: Request, exc: Exception) -> JSONResponse:
-    logger.error("Lock storage unavailable", exc_info=(type(exc), exc, exc.__traceback__))
+    logger.error(
+        "Lock storage unavailable (request_id=%s)",
+        getattr(request.state, "request_id", "unknown"),
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
     return JSONResponse(status_code=503, content={"detail": "Lock storage unavailable"})
 
 
