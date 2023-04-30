@@ -22,10 +22,12 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    settings = Settings.from_env()
     engine = create_engine(
-        database_url(Settings.from_env().database_url),
+        database_url(settings.database_url),
         poolclass=NullPool,
-        connect_args={"connect_timeout": 3},
+        hide_parameters=True,
+        connect_args={"connect_timeout": settings.postgres_connect_timeout_seconds},
     )
     try:
         with engine.connect() as connection:

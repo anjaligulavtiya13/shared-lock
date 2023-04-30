@@ -87,4 +87,6 @@ class LockService:
         try:
             self.redis.release(resource, token)
         except RedisError:
-            logger.warning("Reservation cleanup failed; Redis TTL will clear it", exc_info=True)
+            logger.warning(
+                "Reservation cleanup failed; Redis TTL will clear it", exc_info=True
+            )

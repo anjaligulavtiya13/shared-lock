@@ -1,5 +1,5 @@
-import os
 import math
+import os
 from dataclasses import dataclass
 
 
@@ -40,7 +40,13 @@ class Settings:
             lock_ttl_seconds=int(os.getenv("LOCK_TTL_SECONDS", "30")),
             postgres_pool_size=int(os.getenv("POSTGRES_POOL_SIZE", "5")),
             redis_timeout_seconds=float(os.getenv("REDIS_TIMEOUT_SECONDS", "2")),
-            postgres_connect_timeout_seconds=int(os.getenv("POSTGRES_CONNECT_TIMEOUT_SECONDS", "3")),
-            postgres_pool_timeout_seconds=float(os.getenv("POSTGRES_POOL_TIMEOUT_SECONDS", "3")),
-            postgres_statement_timeout_ms=int(os.getenv("POSTGRES_STATEMENT_TIMEOUT_MS", "3000")),
+            postgres_connect_timeout_seconds=int(
+                os.getenv("POSTGRES_CONNECT_TIMEOUT_SECONDS", "3")
+            ),
+            postgres_pool_timeout_seconds=float(
+                os.getenv("POSTGRES_POOL_TIMEOUT_SECONDS", "3")
+            ),
+            postgres_statement_timeout_ms=int(
+                os.getenv("POSTGRES_STATEMENT_TIMEOUT_MS", "3000")
+            ),
         )

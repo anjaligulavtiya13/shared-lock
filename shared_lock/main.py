@@ -76,7 +76,9 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/ready", response_model=ReadinessStatus, responses={503: {"model": ReadinessStatus}})
+@app.get(
+    "/ready", response_model=ReadinessStatus, responses={503: {"model": ReadinessStatus}}
+)
 def readiness(request: Request) -> JSONResponse:
     checks = request.app.state.locks.readiness()
     ready = all(checks.values())

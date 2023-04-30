@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -34,7 +35,7 @@ class BookingLockClient:
         self.timeout = timeout
 
     def acquire(self, resource: str, ttl_seconds: int | None = None) -> Lease:
-        payload = {"resource": resource}
+        payload: dict[str, Any] = {"resource": resource}
         if ttl_seconds is not None:
             payload["ttl_seconds"] = ttl_seconds
         response = self._request("POST", "/locks", payload)
@@ -44,7 +45,7 @@ class BookingLockClient:
             expires_at=datetime.fromisoformat(response["expires_at"].replace("Z", "+00:00")),
         )
 
-    def lookup(self, resource: str) -> dict:
+    def lookup(self, resource: str) -> dict[str, Any]:
         return self._request("GET", f"/locks/{quote(resource, safe='')}")
 
     def release(self, lease: Lease) -> None:
@@ -67,7 +68,9 @@ class BookingLockClient:
         else:
             self.release(lease)
 
-    def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
+    def _request(
+        self, method: str, path: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
         request = Request(
             self.base_url + path,

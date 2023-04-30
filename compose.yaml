@@ -9,6 +9,10 @@ services:
       LOCK_NAMESPACE: ${LOCK_NAMESPACE:-booking}
       LOCK_TTL_SECONDS: ${LOCK_TTL_SECONDS:-30}
       POSTGRES_POOL_SIZE: ${POSTGRES_POOL_SIZE:-5}
+      REDIS_TIMEOUT_SECONDS: ${REDIS_TIMEOUT_SECONDS:-2}
+      POSTGRES_CONNECT_TIMEOUT_SECONDS: ${POSTGRES_CONNECT_TIMEOUT_SECONDS:-3}
+      POSTGRES_POOL_TIMEOUT_SECONDS: ${POSTGRES_POOL_TIMEOUT_SECONDS:-3}
+      POSTGRES_STATEMENT_TIMEOUT_MS: ${POSTGRES_STATEMENT_TIMEOUT_MS:-3000}
     depends_on:
       redis:
         condition: service_healthy
@@ -20,6 +24,7 @@ services:
     command: ["alembic", "upgrade", "head"]
     environment:
       DATABASE_URL: postgresql://locks:locks@postgres:5432/locks
+      POSTGRES_CONNECT_TIMEOUT_SECONDS: ${POSTGRES_CONNECT_TIMEOUT_SECONDS:-3}
     depends_on:
       postgres:
         condition: service_healthy
